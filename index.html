@@ -10,14 +10,16 @@
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <!-- Font Awesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <!-- Supabase (banco de dados gratuito) -->
+    <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Estilos proprios -->
+    <link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased p-4 md:p-8">
-    <div id="app" class="max-w-6xl mx-auto space-y-6">
+    <div id="app" v-cloak class="max-w-6xl mx-auto space-y-6">
 
-        <!-- Cabeçalho -->
-        <header class="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-xl shadow-sm border border-slate-200 gap-4">
+        <!-- Cabecalho -->
+        <header class="card flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
                 <h1 class="text-2xl font-bold text-slate-900">Controle de Gastos</h1>
                 <p class="text-slate-500">Mês de referência: <span class="font-semibold text-emerald-700">{{ selectedMonthName }}</span></p>
@@ -28,7 +30,11 @@
                 <p v-if="statusSync === 'erro' && ultimoErro" class="text-xs text-rose-600 mt-1 max-w-md">Erro do banco: {{ ultimoErro }}</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-4 w-full md:w-auto justify-between md:justify-end">
+            <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+                <button @click="abrirConfiguracoes" class="btn-secondary text-sm flex items-center gap-2" title="Editar parâmetros padrão, metas e categorias">
+                    <i class="fas fa-sliders"></i>
+                    <span>Configurações</span>
+                </button>
                 <div class="bg-slate-800 text-white px-4 py-2.5 rounded-xl">
                     <p class="text-[11px] uppercase tracking-wide text-slate-300">Total do Mês</p>
                     <p class="text-xl font-bold">{{ formatCurrency(totalDisponivelMes) }}</p>
@@ -41,46 +47,42 @@
             </div>
         </header>
 
-        <!-- Aviso: dados não estão indo para o banco -->
+        <!-- Aviso: dados nao estao indo para o banco -->
         <div v-if="avisoConfig" class="bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 rounded-lg">
             <i class="fas fa-triangle-exclamation mr-2"></i>{{ avisoConfig }}
         </div>
 
-        <!-- Navegação entre meses -->
+        <!-- Navegacao entre meses -->
         <nav class="flex gap-2 overflow-x-auto pb-1">
             <button v-for="tab in monthTabs" :key="tab.key" @click="selecionarMes(tab.key)"
-                :class="tab.key === selectedKey
-                    ? 'bg-slate-800 text-white border-slate-800 shadow'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
-                class="shrink-0 px-4 py-2 rounded-lg border text-sm font-semibold transition-colors flex flex-col items-center leading-tight">
+                :class="tab.key === selectedKey ? 'tab-btn tab-btn-active' : 'tab-btn'">
                 <span>{{ tab.label }}</span>
                 <span class="text-[10px] font-normal opacity-80">{{ tab.tag || '&nbsp;' }}</span>
             </button>
         </nav>
 
-        <!-- Meta 30 / 40 / 30 -->
-        <section class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <!-- Meta parametrizavel -->
+        <section class="card-compact">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
                 <h2 class="text-base font-bold text-slate-900">
-                    <i class="fas fa-chart-pie mr-2 text-slate-600"></i>Meta 30 / 40 / 30
+                    <i class="fas fa-chart-pie mr-2 text-slate-600"></i>
+                    Meta {{ config.metaFixoPct }} / {{ config.metaPessoalPct }} / {{ config.metaInvestimentoPct }}
                 </h2>
                 <p class="text-xs text-slate-500">
                     Base: <span class="font-semibold text-slate-800">{{ formatCurrency(totalDisponivelMes) }}</span> disponíveis no mês
                 </p>
             </div>
 
-            <!-- Barra empilhada da distribuição atual -->
             <div class="h-3 w-full rounded-full bg-slate-100 overflow-hidden flex border border-slate-200">
-                <div v-for="item in regra304030" :key="item.key"
+                <div v-for="item in regraMetas" :key="item.key"
                     :class="item.corBarra"
                     :style="{ width: item.larguraBarra + '%' }"
                     :title="`${item.nome}: ${formatPercent(item.pctAtual)}`"
                     class="h-full transition-all duration-300"></div>
             </div>
 
-            <!-- Legenda -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
-                <div v-for="item in regra304030" :key="item.key" class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div v-for="item in regraMetas" :key="item.key" class="subbox">
                     <div class="flex items-center justify-between gap-2 mb-1">
                         <div class="flex items-center gap-2">
                             <span :class="item.corBarra" class="w-3 h-3 rounded-sm shrink-0"></span>
@@ -99,57 +101,113 @@
             </div>
         </section>
 
-        <!-- Telas grandes (6 colunas): linha 1 = Parâmetros + Planejamento Semanal; linha 2 = Gastos Fixos + Gastos Pessoais + Saídas de Investimento -->
+        <!-- Grade principal -->
         <div class="grid grid-cols-1 lg:grid-cols-6 gap-6">
 
-            <!-- Parâmetros da Caixinha -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 lg:col-span-2">
-                <h2 class="text-lg font-bold mb-4 border-b pb-2"><i class="fas fa-wallet mr-2 text-slate-600"></i>Parâmetros Iniciais</h2>
+            <!-- Parametros Iniciais -->
+            <div class="card lg:col-span-2">
+                <div class="card-header">
+                    <h2 class="text-lg font-bold"><i class="fas fa-wallet mr-2 text-slate-600"></i>Parâmetros Iniciais</h2>
+                    <button @click="abrirConfiguracoes" class="text-xs text-slate-400 hover:text-slate-700" title="Definir valores padrão">
+                        <i class="fas fa-gear"></i>
+                    </button>
+                </div>
                 <div class="space-y-4">
+                    <!-- Rendas especificas do mes -->
+                    <div class="subbox space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold uppercase tracking-wide text-slate-600"><i class="fas fa-coins mr-1 text-emerald-600"></i>Rendas do Mês</span>
+                            <span class="text-sm font-bold text-emerald-700">{{ formatCurrency(rendaTotalMes) }}</span>
+                        </div>
+                        <ul v-if="rendasMes.length > 0" class="space-y-1.5">
+                            <li v-for="renda in rendasMes" :key="renda.id" class="expense-item">
+                                <template v-if="editingRendaId === renda.id">
+                                    <div class="flex flex-col gap-1.5">
+                                        <input type="text" v-model="editRendaForm.nome" class="input-field py-1 text-xs" @keyup.enter="salvarEdicaoRendaMes(renda)">
+                                        <div class="flex gap-1.5">
+                                            <input type="number" step="0.01" v-model.number="editRendaForm.valor" class="input-field py-1 text-xs" @keyup.enter="salvarEdicaoRendaMes(renda)">
+                                            <button type="button" @click="salvarEdicaoRendaMes(renda)" class="btn-primary text-xs px-2 py-1" title="Salvar"><i class="fas fa-check"></i></button>
+                                            <button type="button" @click="cancelarEdicaoRendaMes" class="btn-secondary text-xs px-2 py-1" title="Cancelar"><i class="fas fa-xmark"></i></button>
+                                        </div>
+                                    </div>
+                                </template>
+                                <template v-else>
+                                    <div class="flex justify-between items-center gap-2 text-xs">
+                                        <span class="text-slate-800 truncate">{{ renda.nome }}</span>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <span class="font-semibold text-slate-900">{{ formatCurrency(renda.valor) }}</span>
+                                            <button type="button" @click="iniciarEdicaoRendaMes(renda)" class="text-slate-400 hover:text-slate-700" title="Editar"><i class="fas fa-pen"></i></button>
+                                            <button type="button" @click="removerRendaMes(renda.id)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </li>
+                        </ul>
+                        <div v-else class="text-center py-1 space-y-1">
+                            <p class="text-xs text-slate-400 italic">Nenhuma renda lançada neste mês.</p>
+                            <button v-if="temFontesRendaAtivas" type="button" @click="carregarRendasPadraoNoMesAtual"
+                                class="text-xs text-emerald-700 hover:text-emerald-900 font-semibold underline">
+                                Carregar rendas padrão
+                            </button>
+                        </div>
+
+                        <div class="flex gap-1.5">
+                            <input type="text" v-model="novaRendaMesNome" list="lista-rendas-padrao" placeholder="Fonte (ex: Salário, Extra...)" class="input-field min-w-0 flex-1 py-1.5 text-xs" @keyup.enter="adicionarRendaMes">
+                            <datalist id="lista-rendas-padrao">
+                                <option v-for="f in fontesRenda" :key="f.id" :value="f.nome"></option>
+                            </datalist>
+                            <input type="number" step="0.01" v-model.number="novaRendaMesValor" placeholder="R$" class="input-field w-20 py-1.5 text-xs" @keyup.enter="adicionarRendaMes">
+                            <button type="button" @click="adicionarRendaMes" class="btn-primary px-2.5 text-xs" title="Adicionar renda ao mês"><i class="fas fa-plus"></i></button>
+                        </div>
+
+                        <div v-if="rendaTotalMes > 0" class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
+                            <span class="text-emerald-800">
+                                Sugestão: Caixinha <strong>{{ formatCurrency(caixinhaSugeridaMes) }}</strong> · Inv. <strong>{{ formatCurrency(investimentoSugeridoMes) }}</strong>
+                            </span>
+                            <button type="button" @click="aplicarSugestaoRendaAoMesAtual" class="text-emerald-700 hover:text-emerald-900 font-semibold underline shrink-0">
+                                Usar sugestão
+                            </button>
+                        </div>
+                    </div>
                     <div>
                         <label class="block text-sm text-slate-600 mb-1">Total Gasto Semanal</label>
                         <div class="relative">
                             <span class="absolute left-3 top-2 text-slate-500 font-medium">R$</span>
-                            <input type="number" v-model.number="totalGastosSemanal"
-                                class="w-full p-2 pl-9 border border-slate-200 rounded focus:ring-2 focus:ring-slate-400 outline-none">
+                            <input type="number" step="0.01" v-model.number="totalGastosSemanal" @input="onParamChange" class="input-field input-currency">
                         </div>
                     </div>
                     <div>
                         <label class="block text-sm text-slate-600 mb-1">Total Caixinha Base</label>
                         <div class="relative">
                             <span class="absolute left-3 top-2 text-slate-500 font-medium">R$</span>
-                            <input type="number" v-model.number="totalCaixinha"
-                                class="w-full p-2 pl-9 border border-slate-200 rounded focus:ring-2 focus:ring-slate-400 outline-none">
+                            <input type="number" step="0.01" v-model.number="totalCaixinha" @input="onParamChange" class="input-field input-currency">
                         </div>
                     </div>
                     <div>
                         <label class="block text-sm text-slate-600 mb-1">Saldo Por Semana</label>
-                        <div class="w-full p-2 border border-slate-200 rounded bg-slate-100 text-slate-700 font-medium select-none">
-                            {{ formatCurrency(saldoPorSemana) }}
-                        </div>
+                        <div class="input-readonly">{{ formatCurrency(saldoPorSemana) }}</div>
                     </div>
                     <div>
                         <label class="block text-sm text-slate-600 mb-1">Semanas Futuras</label>
-                        <div class="w-full p-2 border border-slate-200 rounded bg-slate-100 text-slate-700 font-medium select-none">
-                            {{ formatCurrency(totalSemanasFuturas) }}
-                        </div>
+                        <div class="input-readonly">{{ formatCurrency(totalSemanasFuturas) }}</div>
                         <p class="text-xs text-slate-400 mt-1">{{ qtdSemanasFuturas }} {{ qtdSemanasFuturas === 1 ? 'semana' : 'semanas' }} × {{ formatCurrency(saldoPorSemana) }}</p>
                     </div>
                     <div>
                         <label class="block text-sm text-slate-600 mb-1">Investimento Inicial</label>
                         <div class="relative">
                             <span class="absolute left-3 top-2 text-slate-500 font-medium">R$</span>
-                            <input type="number" v-model.number="investimentoInicial"
-                                class="w-full p-2 pl-9 border border-slate-200 rounded focus:ring-2 focus:ring-slate-400 outline-none">
+                            <input type="number" step="0.01" v-model.number="investimentoInicial" @input="onParamChange" class="input-field input-currency">
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Coluna Direita: Fluxo Semanal -->
+            <!-- Planejamento Semanal -->
             <div class="lg:col-span-4">
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 h-full">
-                    <h2 class="text-lg font-bold mb-4 border-b pb-2"><i class="fas fa-calendar-alt mr-2 text-slate-600"></i>Planejamento Semanal</h2>
+                <div class="card h-full">
+                    <div class="card-header">
+                        <h2 class="text-lg font-bold"><i class="fas fa-calendar-alt mr-2 text-slate-600"></i>Planejamento Semanal</h2>
+                    </div>
 
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -171,7 +229,8 @@
                                     <td class="p-3 font-medium text-slate-600">{{ formatCurrency(week.saldoCaixinhaAtual) }}</td>
                                     <td class="p-3 font-semibold text-slate-800">{{ formatCurrency(week.saldoExtraSemana) }}</td>
                                     <td class="p-3">
-                                        <input type="number" v-model.number="weeklyExpenses[index]" class="w-24 p-1.5 text-sm border border-slate-200 rounded focus:ring-2 focus:ring-indigo-300 outline-none">
+                                        <input type="number" step="0.01" v-model.number="weeklyExpenses[index]" @input="onWeeklyExpenseChange(index)"
+                                            class="w-24 p-1.5 text-sm border border-slate-200 rounded focus:ring-2 focus:ring-indigo-300 outline-none">
                                     </td>
                                     <td class="p-3 font-bold" :class="week.saldoExtraRestante >= 0 ? 'text-emerald-700' : 'text-rose-600'">
                                         {{ formatCurrency(week.saldoExtraRestante) }}
@@ -183,9 +242,9 @@
                 </div>
             </div>
 
-            <!-- Gastos Fixos da Caixinha -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 lg:col-span-2">
-                <div class="flex justify-between items-center border-b pb-2 mb-4">
+            <!-- Gastos Fixos -->
+            <div class="card lg:col-span-2">
+                <div class="card-header">
                     <h2 class="text-lg font-bold"><i class="fas fa-thumbtack mr-2 text-amber-600"></i>Gastos Fixos</h2>
                     <span class="text-sm font-bold text-slate-900">{{ formatCurrency(totalFixed) }}</span>
                 </div>
@@ -193,52 +252,74 @@
                 <p v-if="fixedExpenses.length === 0" class="text-sm text-slate-400 italic text-center py-2 mb-2">Nenhum gasto fixo adicionado.</p>
                 <div class="space-y-3 mb-4">
                     <!-- Futuros -->
-                    <div class="rounded-xl border bg-slate-50 border-slate-200 p-3">
+                    <div class="subbox">
                         <div class="flex justify-between items-baseline mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-slate-600"><i class="fas fa-hourglass-half mr-1 text-amber-600"></i>Futuros</span>
                             <span class="text-base font-bold text-slate-900">{{ formatCurrency(totalFixedFuturos) }}</span>
                         </div>
                         <ul class="space-y-2">
                             <li v-if="fixedFuturos.length === 0" class="text-xs text-slate-400 italic text-center py-1">Vazio</li>
-                            <li v-for="gasto in fixedFuturos" :key="gasto.id" class="text-sm bg-white p-2 rounded border border-slate-200/80">
-                                <div class="flex justify-between items-center gap-2">
-                                    <span class="text-slate-800">{{ gasto.nome }}</span>
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <span class="font-semibold text-slate-900">{{ formatCurrency(gasto.valor) }}</span>
-                                        <button @click="removeFixed(gasto.id)" class="text-slate-400 hover:text-rose-600"><i class="fas fa-trash"></i></button>
+                            <li v-for="gasto in fixedFuturos" :key="gasto.id" class="expense-item">
+                                <template v-if="editingId === gasto.id">
+                                    <div class="flex flex-col gap-2">
+                                        <input type="text" v-model="editForm.nome" class="input-field" @keyup.enter="salvarEdicao(gasto)">
+                                        <div class="flex gap-2">
+                                            <input type="number" step="0.01" v-model.number="editForm.valor" class="input-field" @keyup.enter="salvarEdicao(gasto)">
+                                            <button @click="salvarEdicao(gasto)" class="btn-primary text-xs px-2.5" title="Salvar"><i class="fas fa-check"></i></button>
+                                            <button @click="cancelarEdicao" class="btn-secondary text-xs px-2.5" title="Cancelar"><i class="fas fa-xmark"></i></button>
+                                        </div>
                                     </div>
-                                </div>
-                                <button @click="alternarStatus(gasto)"
-                                    title="Clique para marcar como já gasto"
-                                    class="mt-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap transition-colors bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100">
-                                    <i class="fas fa-arrows-rotate mr-1"></i>Futuro
-                                </button>
+                                </template>
+                                <template v-else>
+                                    <div class="flex justify-between items-center gap-2">
+                                        <span class="text-slate-800">{{ gasto.nome }}</span>
+                                        <div class="flex items-center gap-2.5 shrink-0">
+                                            <span class="font-semibold text-slate-900">{{ formatCurrency(gasto.valor) }}</span>
+                                            <button @click="iniciarEdicao(gasto)" class="text-slate-400 hover:text-slate-700" title="Editar"><i class="fas fa-pen text-xs"></i></button>
+                                            <button @click="removeFixed(gasto.id)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <button @click="alternarStatus(gasto)" title="Clique para marcar como já gasto" class="mt-1.5 status-pill status-pill-pending">
+                                        <i class="fas fa-arrows-rotate mr-1"></i>Futuro
+                                    </button>
+                                </template>
                             </li>
                         </ul>
                     </div>
 
-                    <!-- Já gastos (agrupado por nome quando há mais de 1 lançamento) -->
-                    <div class="rounded-xl border bg-slate-50 border-slate-200 p-3">
+                    <!-- Ja gastos -->
+                    <div class="subbox">
                         <div class="flex justify-between items-baseline mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-slate-600"><i class="fas fa-circle-check mr-1 text-slate-500"></i>Já gastos</span>
                             <span class="text-base font-bold text-slate-900">{{ formatCurrency(totalFixedPagos) }}</span>
                         </div>
                         <ul class="space-y-2">
                             <li v-if="fixedPaidGrouped.length === 0" class="text-xs text-slate-400 italic text-center py-1">Vazio</li>
-                            <li v-for="entry in fixedPaidGrouped" :key="entry.key" class="text-sm bg-white p-2 rounded border border-slate-200/80">
+                            <li v-for="entry in fixedPaidGrouped" :key="entry.key" class="expense-item">
                                 <template v-if="entry.itens.length === 1">
-                                    <div class="flex justify-between items-center gap-2">
-                                        <span class="text-slate-800">{{ entry.itens[0].nome }}</span>
-                                        <div class="flex items-center gap-3 shrink-0">
-                                            <span class="font-semibold text-slate-900">{{ formatCurrency(entry.itens[0].valor) }}</span>
-                                            <button @click="removeFixed(entry.itens[0].id)" class="text-slate-400 hover:text-rose-600"><i class="fas fa-trash"></i></button>
+                                    <template v-if="editingId === entry.itens[0].id">
+                                        <div class="flex flex-col gap-2">
+                                            <input type="text" v-model="editForm.nome" class="input-field" @keyup.enter="salvarEdicao(entry.itens[0])">
+                                            <div class="flex gap-2">
+                                                <input type="number" step="0.01" v-model.number="editForm.valor" class="input-field" @keyup.enter="salvarEdicao(entry.itens[0])">
+                                                <button @click="salvarEdicao(entry.itens[0])" class="btn-primary text-xs px-2.5" title="Salvar"><i class="fas fa-check"></i></button>
+                                                <button @click="cancelarEdicao" class="btn-secondary text-xs px-2.5" title="Cancelar"><i class="fas fa-xmark"></i></button>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <button @click="alternarStatus(entry.itens[0])"
-                                        title="Clique para voltar para futuro"
-                                        class="mt-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap transition-colors bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200">
-                                        <i class="fas fa-arrows-rotate mr-1"></i>Já gasto
-                                    </button>
+                                    </template>
+                                    <template v-else>
+                                        <div class="flex justify-between items-center gap-2">
+                                            <span class="text-slate-800">{{ entry.itens[0].nome }}</span>
+                                            <div class="flex items-center gap-2.5 shrink-0">
+                                                <span class="font-semibold text-slate-900">{{ formatCurrency(entry.itens[0].valor) }}</span>
+                                                <button @click="iniciarEdicao(entry.itens[0])" class="text-slate-400 hover:text-slate-700" title="Editar"><i class="fas fa-pen text-xs"></i></button>
+                                                <button @click="removeFixed(entry.itens[0].id)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash"></i></button>
+                                            </div>
+                                        </div>
+                                        <button @click="alternarStatus(entry.itens[0])" title="Clique para voltar para futuro" class="mt-1.5 status-pill status-pill-paid">
+                                            <i class="fas fa-arrows-rotate mr-1"></i>Já gasto
+                                        </button>
+                                    </template>
                                 </template>
                                 <template v-else>
                                     <div class="flex justify-between items-center gap-2">
@@ -256,16 +337,28 @@
                                         </div>
                                     </div>
                                     <ul v-if="expandedFixedGroups[entry.key]" class="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
-                                        <li v-for="gasto in entry.itens" :key="gasto.id" class="flex justify-between items-center gap-2 text-xs text-slate-600 pl-2">
-                                            <button @click="alternarStatus(gasto)"
-                                                title="Clique para voltar para futuro"
-                                                class="px-2 py-0.5 rounded-full border text-[10px] font-semibold bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200">
-                                                <i class="fas fa-arrows-rotate mr-1"></i>Já gasto
-                                            </button>
-                                            <div class="flex items-center gap-3">
-                                                <span class="font-medium text-slate-800">{{ formatCurrency(gasto.valor) }}</span>
-                                                <button @click="removeFixed(gasto.id)" class="text-slate-400 hover:text-rose-600"><i class="fas fa-trash"></i></button>
-                                            </div>
+                                        <li v-for="gasto in entry.itens" :key="gasto.id" class="text-xs text-slate-600 pl-2">
+                                            <template v-if="editingId === gasto.id">
+                                                <div class="flex gap-1.5 items-center">
+                                                    <input type="text" v-model="editForm.nome" class="input-field text-xs py-1">
+                                                    <input type="number" step="0.01" v-model.number="editForm.valor" class="input-field w-20 text-xs py-1">
+                                                    <button @click="salvarEdicao(gasto)" class="btn-primary text-xs px-2 py-1"><i class="fas fa-check"></i></button>
+                                                    <button @click="cancelarEdicao" class="btn-secondary text-xs px-2 py-1"><i class="fas fa-xmark"></i></button>
+                                                </div>
+                                            </template>
+                                            <template v-else>
+                                                <div class="flex justify-between items-center gap-2">
+                                                    <button @click="alternarStatus(gasto)" title="Clique para voltar para futuro"
+                                                        class="px-2 py-0.5 rounded-full border text-[10px] font-semibold bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200">
+                                                        <i class="fas fa-arrows-rotate mr-1"></i>Já gasto
+                                                    </button>
+                                                    <div class="flex items-center gap-2.5">
+                                                        <span class="font-medium text-slate-800">{{ formatCurrency(gasto.valor) }}</span>
+                                                        <button @click="iniciarEdicao(gasto)" class="text-slate-400 hover:text-slate-700" title="Editar"><i class="fas fa-pen"></i></button>
+                                                        <button @click="removeFixed(gasto.id)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash"></i></button>
+                                                    </div>
+                                                </div>
+                                            </template>
                                         </li>
                                     </ul>
                                 </template>
@@ -279,46 +372,26 @@
                     <button @click="newFixedStatus = 'pago'" :class="newFixedStatus === 'pago' ? 'bg-slate-100 text-slate-800 border-slate-300' : 'bg-white text-slate-500 border-slate-200'" class="px-3 py-1 rounded-full border font-semibold">Já gasto</button>
                 </div>
                 <div class="flex gap-2">
-                    <select v-model="newFixedName" class="min-w-0 flex-1 p-2 text-sm border border-slate-200 rounded outline-none bg-white focus:ring-2 focus:ring-slate-400">
-                        <option disabled value="">Selecione...</option>
-                        <option v-for="opcao in opcoesGastosFixos" :key="opcao" :value="opcao">
-                            {{ opcao }}
-                        </option>
-                    </select>
-
-                    <input type="number" v-model.number="newFixedValue" placeholder="R$" class="w-20 p-2 text-sm border border-slate-200 rounded outline-none focus:ring-2 focus:ring-slate-400" @keyup.enter="addFixed">
-                    <button @click="addFixed" class="bg-slate-800 text-white px-3 rounded hover:bg-slate-700" title="Adicionar Gasto"><i class="fas fa-plus"></i></button>
-                    <button @click="mostrarOpcoes = !mostrarOpcoes" :class="mostrarOpcoes ? 'bg-slate-200' : 'bg-white'" class="border border-slate-200 px-3 rounded text-slate-600 hover:bg-slate-100" title="Editar lista de opções"><i class="fas fa-gear"></i></button>
-                </div>
-
-                <!-- Gerenciar opções do dropdown -->
-                <div v-if="mostrarOpcoes" class="mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Opções de gasto fixo</p>
-                    <p v-if="opcoesGastosFixos.length === 0" class="text-xs text-slate-400 italic text-center py-1">Nenhuma opção.</p>
-                    <ul class="space-y-1 mb-3">
-                        <li v-for="opcao in opcoesGastosFixos" :key="opcao" class="flex justify-between items-center text-sm bg-white p-2 rounded border border-slate-200/80">
-                            <span>{{ opcao }}</span>
-                            <button @click="removeOpcao(opcao)" class="text-slate-400 hover:text-rose-600" title="Excluir opção"><i class="fas fa-trash"></i></button>
-                        </li>
-                    </ul>
-                    <div class="flex gap-2">
-                        <input type="text" v-model="novaOpcao" placeholder="Nova opção" class="min-w-0 flex-1 p-2 text-sm border border-slate-200 rounded outline-none focus:ring-2 focus:ring-slate-400" @keyup.enter="addOpcao">
-                        <button @click="addOpcao" class="bg-slate-800 text-white px-3 rounded hover:bg-slate-700" title="Adicionar opção"><i class="fas fa-plus"></i></button>
-                    </div>
-                    <p class="text-[11px] text-slate-400 mt-2">Excluir uma opção não apaga gastos já lançados com esse nome.</p>
+                    <input type="text" v-model="newFixedName" list="lista-fixos-sugestoes" placeholder="Descrição ou padrão..."
+                        @change="onSelectFixedSuggestion" @keyup.enter="addFixed" class="input-field min-w-0 flex-1">
+                    <datalist id="lista-fixos-sugestoes">
+                        <option v-for="opcao in sugestoesGastosFixos" :key="opcao" :value="opcao"></option>
+                    </datalist>
+                    <input type="number" step="0.01" v-model.number="newFixedValue" placeholder="R$" class="input-field w-20" @keyup.enter="addFixed">
+                    <button @click="addFixed" class="btn-primary px-3" title="Adicionar Gasto"><i class="fas fa-plus"></i></button>
+                    <button @click="abrirConfiguracoes" class="btn-secondary px-3" title="Gerenciar padrões nas configurações"><i class="fas fa-gear"></i></button>
                 </div>
             </div>
 
-            <!-- Gastos Pessoais da Caixinha -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 lg:col-span-2">
-                <div class="flex justify-between items-center border-b pb-2 mb-4">
+            <!-- Gastos Pessoais -->
+            <div class="card lg:col-span-2">
+                <div class="card-header">
                     <h2 class="text-lg font-bold"><i class="fas fa-user mr-2 text-indigo-500"></i>Gastos Pessoais</h2>
                     <span class="text-sm font-bold text-slate-900">{{ formatCurrency(totalPersonalComExtras) }}</span>
                 </div>
 
                 <p v-if="personalExpenses.length === 0 && weeklyExtrasList.length === 0" class="text-sm text-slate-400 italic text-center py-2 mb-2">Nenhum gasto pessoal adicionado.</p>
                 <div class="space-y-3 mb-4">
-                    <!-- Extras lançados nas semanas -->
                     <div v-if="weeklyExtrasList.length > 0" class="rounded-xl border bg-indigo-50/50 border-indigo-200/80 p-3">
                         <div class="flex justify-between items-baseline mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-indigo-700"><i class="fas fa-calendar-day mr-1"></i>Extras das semanas</span>
@@ -330,34 +403,45 @@
                                     <span class="text-slate-800">{{ extra.nome }}</span>
                                     <span class="font-semibold text-slate-900 shrink-0">{{ formatCurrency(extra.valor) }}</span>
                                 </div>
-                                <span class="inline-block mt-1.5 px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-[10px] font-semibold text-indigo-700">
-                                    semanal
-                                </span>
+                                <span class="inline-block mt-1.5 px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-[10px] font-semibold text-indigo-700">semanal</span>
                             </li>
                         </ul>
                     </div>
 
-                    <div v-for="grupo in personalGroups" :key="grupo.key" class="rounded-xl border bg-slate-50 border-slate-200 p-3">
+                    <div v-for="grupo in personalGroups" :key="grupo.key" class="subbox">
                         <div class="flex justify-between items-baseline mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-slate-600"><i :class="grupo.icone" class="mr-1"></i>{{ grupo.nome }}</span>
                             <span class="text-base font-bold text-slate-900">{{ formatCurrency(grupo.total) }}</span>
                         </div>
                         <ul class="space-y-2">
                             <li v-if="grupo.itens.length === 0" class="text-xs text-slate-400 italic text-center py-1">Vazio</li>
-                            <li v-for="gasto in grupo.itens" :key="gasto.id" class="text-sm bg-white p-2 rounded border border-slate-200/80">
-                                <div class="flex justify-between items-center gap-2">
-                                    <span class="text-slate-800">{{ gasto.nome }}</span>
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <span class="font-semibold text-slate-900">{{ formatCurrency(gasto.valor) }}</span>
-                                        <button @click="removePersonal(gasto.id)" class="text-slate-400 hover:text-rose-600"><i class="fas fa-trash"></i></button>
+                            <li v-for="gasto in grupo.itens" :key="gasto.id" class="expense-item">
+                                <template v-if="editingId === gasto.id">
+                                    <div class="flex flex-col gap-2">
+                                        <input type="text" v-model="editForm.nome" class="input-field" @keyup.enter="salvarEdicao(gasto)">
+                                        <div class="flex gap-2">
+                                            <input type="number" step="0.01" v-model.number="editForm.valor" class="input-field" @keyup.enter="salvarEdicao(gasto)">
+                                            <button @click="salvarEdicao(gasto)" class="btn-primary text-xs px-2.5" title="Salvar"><i class="fas fa-check"></i></button>
+                                            <button @click="cancelarEdicao" class="btn-secondary text-xs px-2.5" title="Cancelar"><i class="fas fa-xmark"></i></button>
+                                        </div>
                                     </div>
-                                </div>
-                                <button @click="alternarStatus(gasto)"
-                                    :title="gasto.status === 'pendente' ? 'Clique para marcar como já gasto' : 'Clique para voltar para futuro'"
-                                    :class="gasto.status === 'pendente' ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'"
-                                    class="mt-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap transition-colors">
-                                    <i class="fas fa-arrows-rotate mr-1"></i>{{ gasto.status === 'pendente' ? 'Futuro' : 'Já gasto' }}
-                                </button>
+                                </template>
+                                <template v-else>
+                                    <div class="flex justify-between items-center gap-2">
+                                        <span class="text-slate-800">{{ gasto.nome }}</span>
+                                        <div class="flex items-center gap-2.5 shrink-0">
+                                            <span class="font-semibold text-slate-900">{{ formatCurrency(gasto.valor) }}</span>
+                                            <button @click="iniciarEdicao(gasto)" class="text-slate-400 hover:text-slate-700" title="Editar"><i class="fas fa-pen text-xs"></i></button>
+                                            <button @click="removePersonal(gasto.id)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <button @click="alternarStatus(gasto)"
+                                        :title="gasto.status === 'pendente' ? 'Clique para marcar como já gasto' : 'Clique para voltar para futuro'"
+                                        :class="gasto.status === 'pendente' ? 'status-pill status-pill-pending' : 'status-pill status-pill-paid'"
+                                        class="mt-1.5">
+                                        <i class="fas fa-arrows-rotate mr-1"></i>{{ gasto.status === 'pendente' ? 'Futuro' : 'Já gasto' }}
+                                    </button>
+                                </template>
                             </li>
                         </ul>
                     </div>
@@ -368,22 +452,21 @@
                     <button @click="newPersonalStatus = 'pago'" :class="newPersonalStatus === 'pago' ? 'bg-slate-100 text-slate-800 border-slate-300' : 'bg-white text-slate-500 border-slate-200'" class="px-3 py-1 rounded-full border font-semibold">Já gasto</button>
                 </div>
                 <div class="flex gap-2">
-                    <input type="text" v-model="newPersonalName" placeholder="Descrição" class="min-w-0 flex-1 p-2 text-sm border border-slate-200 rounded outline-none focus:ring-2 focus:ring-slate-400" @keyup.enter="addPersonal">
-                    <input type="number" v-model.number="newPersonalValue" placeholder="R$" class="w-20 p-2 text-sm border border-slate-200 rounded outline-none focus:ring-2 focus:ring-slate-400" @keyup.enter="addPersonal">
-                    <button @click="addPersonal" class="bg-slate-800 text-white px-3 rounded hover:bg-slate-700" title="Adicionar Gasto Pessoal"><i class="fas fa-plus"></i></button>
+                    <input type="text" v-model="newPersonalName" placeholder="Descrição" class="input-field min-w-0 flex-1" @keyup.enter="addPersonal">
+                    <input type="number" step="0.01" v-model.number="newPersonalValue" placeholder="R$" class="input-field w-20" @keyup.enter="addPersonal">
+                    <button @click="addPersonal" class="btn-primary px-3" title="Adicionar Gasto Pessoal"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
 
-            <!-- Gastos Investimentos -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 lg:col-span-2">
-                <div class="flex justify-between items-center border-b pb-2 mb-4">
+            <!-- Saidas de Investimento -->
+            <div class="card lg:col-span-2">
+                <div class="card-header">
                     <h2 class="text-lg font-bold"><i class="fas fa-chart-line mr-2 text-emerald-600"></i>Saídas de Investimento</h2>
                     <span class="text-sm font-bold text-slate-900">{{ formatCurrency(totalSaidasInvestimento) }}</span>
                 </div>
 
                 <p v-if="investimentosGastos.length === 0 && saidasExcedente.length === 0" class="text-sm text-slate-400 italic text-center py-2 mb-2">Nenhuma saída registrada.</p>
                 <div class="space-y-3 mb-4">
-                    <!-- Excedente automático da caixinha -->
                     <div v-if="saidasExcedente.length > 0" class="rounded-xl border bg-rose-50/60 border-rose-200 p-3">
                         <div class="flex justify-between items-baseline mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-rose-700"><i class="fas fa-arrow-trend-up mr-1"></i>Excedente da caixinha</span>
@@ -395,67 +478,263 @@
                                     <span class="text-slate-800">{{ exc.nome }}</span>
                                     <span class="font-semibold text-slate-900 shrink-0">{{ formatCurrency(exc.valor) }}</span>
                                 </div>
-                                <span class="inline-block mt-1.5 px-2 py-0.5 rounded-full border border-rose-200 bg-rose-50 text-[10px] font-semibold text-rose-700">
-                                    automático
-                                </span>
+                                <span class="inline-block mt-1.5 px-2 py-0.5 rounded-full border border-rose-200 bg-rose-50 text-[10px] font-semibold text-rose-700">automático</span>
                             </li>
                         </ul>
                     </div>
 
-                    <div v-for="grupo in invGroups" :key="grupo.key" class="rounded-xl border bg-slate-50 border-slate-200 p-3">
+                    <div v-for="grupo in invGroups" :key="grupo.key" class="subbox">
                         <div class="flex justify-between items-baseline mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-slate-600"><i :class="grupo.icone" class="mr-1"></i>{{ grupo.nome }}</span>
                             <span class="text-base font-bold text-slate-900">{{ formatCurrency(grupo.total) }}</span>
                         </div>
                         <ul class="space-y-2">
                             <li v-if="grupo.itens.length === 0" class="text-xs text-slate-400 italic text-center py-1">Vazio</li>
-                            <li v-for="inv in grupo.itens" :key="inv.id" class="text-sm bg-white p-2 rounded border border-slate-200/80">
-                                <div class="flex justify-between items-center gap-2">
-                                    <span class="text-slate-800">{{ inv.nome }}</span>
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <span class="font-semibold text-slate-900">{{ formatCurrency(inv.valor) }}</span>
-                                        <button @click="removeInv(inv.id)" class="text-slate-400 hover:text-rose-600"><i class="fas fa-trash"></i></button>
+                            <li v-for="inv in grupo.itens" :key="inv.id" class="expense-item">
+                                <template v-if="editingId === inv.id">
+                                    <div class="flex flex-col gap-2">
+                                        <input type="text" v-model="editForm.nome" class="input-field" @keyup.enter="salvarEdicao(inv)">
+                                        <div class="flex gap-2">
+                                            <input type="number" step="0.01" v-model.number="editForm.valor" class="input-field" @keyup.enter="salvarEdicao(inv)">
+                                            <button @click="salvarEdicao(inv)" class="btn-primary text-xs px-2.5" title="Salvar"><i class="fas fa-check"></i></button>
+                                            <button @click="cancelarEdicao" class="btn-secondary text-xs px-2.5" title="Cancelar"><i class="fas fa-xmark"></i></button>
+                                        </div>
                                     </div>
-                                </div>
-                                <button @click="alternarStatus(inv)"
-                                    :title="inv.status === 'pendente' ? 'Clique para marcar como já saiu' : 'Clique para voltar para pendente'"
-                                    :class="inv.status === 'pendente' ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'"
-                                    class="mt-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap transition-colors">
-                                    <i class="fas fa-arrows-rotate mr-1"></i>{{ inv.status === 'pendente' ? 'Pendente' : 'Já saiu' }}
-                                </button>
+                                </template>
+                                <template v-else>
+                                    <div class="flex justify-between items-center gap-2">
+                                        <span class="text-slate-800">{{ inv.nome }}</span>
+                                        <div class="flex items-center gap-2.5 shrink-0">
+                                            <span class="font-semibold text-slate-900">{{ formatCurrency(inv.valor) }}</span>
+                                            <button @click="iniciarEdicao(inv)" class="text-slate-400 hover:text-slate-700" title="Editar"><i class="fas fa-pen text-xs"></i></button>
+                                            <button @click="removeInv(inv.id)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <button @click="alternarStatus(inv)"
+                                        :title="inv.status === 'pendente' ? 'Clique para marcar como já saiu' : 'Clique para voltar para pendente'"
+                                        :class="inv.status === 'pendente' ? 'status-pill status-pill-pending' : 'status-pill status-pill-inv-paid'"
+                                        class="mt-1.5">
+                                        <i class="fas fa-arrows-rotate mr-1"></i>{{ inv.status === 'pendente' ? 'Pendente' : 'Já saiu' }}
+                                    </button>
+                                </template>
                             </li>
                         </ul>
                     </div>
                 </div>
+
                 <div class="flex gap-2 mb-2 text-xs">
                     <button @click="novoInvStatus = 'pendente'" :class="novoInvStatus === 'pendente' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-slate-500 border-slate-200'" class="px-3 py-1 rounded-full border font-semibold">Pendente</button>
                     <button @click="novoInvStatus = 'pago'" :class="novoInvStatus === 'pago' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-white text-slate-500 border-slate-200'" class="px-3 py-1 rounded-full border font-semibold">Já saiu</button>
                 </div>
                 <div class="flex gap-2">
-                    <input type="text" v-model="novoInvNome" placeholder="Descrição" class="min-w-0 flex-1 p-2 text-sm border border-slate-200 rounded outline-none focus:ring-2 focus:ring-slate-400" @keyup.enter="addInv">
-                    <input type="number" v-model.number="novoInvValor" placeholder="R$" class="w-20 p-2 text-sm border border-slate-200 rounded outline-none focus:ring-2 focus:ring-slate-400" @keyup.enter="addInv">
-                    <button @click="addInv" class="bg-slate-800 text-white px-3 rounded hover:bg-slate-700"><i class="fas fa-plus"></i></button>
+                    <input type="text" v-model="novoInvNome" placeholder="Descrição" class="input-field min-w-0 flex-1" @keyup.enter="addInv">
+                    <input type="number" step="0.01" v-model.number="novoInvValor" placeholder="R$" class="input-field w-20" @keyup.enter="addInv">
+                    <button @click="addInv" class="btn-primary px-3"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
 
         </div>
-        <!-- Tela de login (só aparece se o banco estiver configurado) -->
+
+        <!-- Modal de Configuracoes / Variaveis Padrao -->
+        <div v-if="mostrarConfiguracoes" class="modal-backdrop !mt-0" @click.self="fecharConfiguracoes">
+            <div class="modal-panel">
+                <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900"><i class="fas fa-sliders mr-2 text-slate-600"></i>Configurações &amp; Parâmetros Padrão</h2>
+                        <p class="text-xs text-slate-500">Defina os valores iniciais de novos meses, metas, categorias e gastos fixos recorrentes.</p>
+                    </div>
+                    <button @click="fecharConfiguracoes" class="text-slate-400 hover:text-slate-700 p-1"><i class="fas fa-xmark text-lg"></i></button>
+                </div>
+
+                <div class="modal-body space-y-6">
+                    <!-- 0. Fontes de Renda -->
+                    <section class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-bold uppercase tracking-wide text-slate-700">Fontes de Renda Padrão (novos meses)</h3>
+                                <p class="text-xs text-slate-500">Entram automaticamente ao iniciar um mês novo, onde você pode editar ou adicionar outras rendas.</p>
+                            </div>
+                            <span class="text-sm font-bold text-emerald-700">Total: {{ formatCurrency(rendaTotal) }}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="text" v-model="novaRendaNome" placeholder="Nova fonte (ex: Salário, Freelance...)" class="input-field flex-1" @keyup.enter="adicionarFonteRenda">
+                            <input type="number" step="0.01" v-model.number="novaRendaValor" placeholder="R$" class="input-field w-28" @keyup.enter="adicionarFonteRenda">
+                            <button type="button" @click="adicionarFonteRenda" class="btn-primary px-3 text-sm"><i class="fas fa-plus mr-1"></i>Adicionar</button>
+                        </div>
+                        <ul class="space-y-2">
+                            <li v-if="fontesRenda.length === 0" class="text-xs text-slate-400 italic text-center py-2">Nenhuma fonte de renda cadastrada.</li>
+                            <li v-for="fonte in fontesRenda" :key="fonte.id" class="expense-item flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 flex-1 min-w-[160px]">
+                                    <input type="checkbox" :checked="fonte.ativo" @change="alternarAtivoRenda(fonte)" title="Ativar/desativar na soma" class="rounded border-slate-300">
+                                    <input type="text" v-model="fonte.nome" @change="atualizarFonteRenda(fonte)"
+                                        :class="fonte.ativo ? 'text-slate-800 font-medium' : 'text-slate-400 line-through'"
+                                        class="input-field py-1 text-xs flex-1">
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <input type="number" step="0.01" v-model.number="fonte.valor" @change="atualizarFonteRenda(fonte)" class="input-field w-28 py-1 text-xs">
+                                    <button type="button" @click="removerFonteRenda(fonte.id)" class="text-slate-400 hover:text-rose-600 px-1" title="Excluir"><i class="fas fa-trash text-xs"></i></button>
+                                </div>
+                            </li>
+                        </ul>
+                    </section>
+
+                    <!-- 1. Valores padrao para novos meses -->
+                    <section class="space-y-3 pt-4 border-t border-slate-200">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold uppercase tracking-wide text-slate-700">Valores padrão para novos meses</h3>
+                            <button type="button" @click="aplicarPadroesAoMesAtual" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline">
+                                Aplicar valores ao mês atual ({{ selectedMonthName }})
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Gasto Semanal Padrão (R$)</label>
+                                <input type="number" step="0.01" v-model.number="configForm.totalGastosSemanalPadrao" class="input-field">
+                            </div>
+                            <div v-if="rendaTotal > 0">
+                                <label class="block text-xs text-slate-600 mb-1">Caixinha Base (sugerida)</label>
+                                <div class="input-readonly text-sm">{{ formatCurrency(caixinhaSugeridaForm) }}</div>
+                                <p class="text-[10px] text-slate-400 mt-0.5">{{ 100 - Number(configForm.metaInvestimentoPct || 0) }}% da renda - semanal</p>
+                            </div>
+                            <div v-else>
+                                <label class="block text-xs text-slate-600 mb-1">Caixinha Base Padrão (R$)</label>
+                                <input type="number" step="0.01" v-model.number="configForm.totalCaixinhaPadrao" class="input-field">
+                            </div>
+                            <div v-if="rendaTotal > 0">
+                                <label class="block text-xs text-slate-600 mb-1">Investimento Inicial (sugerido)</label>
+                                <div class="input-readonly text-sm">{{ formatCurrency(investimentoSugeridoForm) }}</div>
+                                <p class="text-[10px] text-slate-400 mt-0.5">{{ Number(configForm.metaInvestimentoPct || 0) }}% da renda</p>
+                            </div>
+                            <div v-else>
+                                <label class="block text-xs text-slate-600 mb-1">Investimento Inicial (R$)</label>
+                                <input type="number" step="0.01" v-model.number="configForm.investimentoInicialPadrao" class="input-field">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Meses futuros visíveis</label>
+                                <input type="number" min="0" max="12" v-model.number="configForm.mesesFuturosVisiveis" class="input-field">
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. Metas percentuais -->
+                    <section class="space-y-3 pt-4 border-t border-slate-200">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold uppercase tracking-wide text-slate-700">Metas de Distribuição (%)</h3>
+                            <span class="text-xs font-semibold" :class="somaMetasPct === 100 ? 'text-emerald-700' : 'text-amber-600'">
+                                Soma: {{ somaMetasPct }}% {{ somaMetasPct !== 100 ? '(recomendado: 100%)' : '' }}
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Meta Fixo (%)</label>
+                                <input type="number" step="0.5" min="0" max="100" v-model.number="configForm.metaFixoPct" class="input-field">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Meta Pessoal (%)</label>
+                                <input type="number" step="0.5" min="0" max="100" v-model.number="configForm.metaPessoalPct" class="input-field">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Meta Investimentos (%)</label>
+                                <input type="number" step="0.5" min="0" max="100" v-model.number="configForm.metaInvestimentoPct" class="input-field">
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="flex items-center justify-between gap-3 pt-2">
+                        <span v-if="configFeedback" class="text-xs font-semibold text-emerald-700">
+                            <i class="fas fa-check mr-1"></i>{{ configFeedback }}
+                        </span>
+                        <span v-else class="text-xs text-slate-400">Alterações nas listas abaixo são salvas na hora.</span>
+                        <button type="button" @click="salvarConfiguracoes" :disabled="salvandoConfig" class="btn-primary text-sm px-4">
+                            {{ salvandoConfig ? 'Salvando...' : 'Salvar Parâmetros e Metas' }}
+                        </button>
+                    </div>
+
+                    <!-- 3. Categorias de Gastos Fixos -->
+                    <section class="space-y-3 pt-4 border-t border-slate-200">
+                        <h3 class="text-sm font-bold uppercase tracking-wide text-slate-700">Categorias de Gastos Fixos</h3>
+                        <div class="flex gap-2">
+                            <input type="text" v-model="novaCategoriaNome" placeholder="Nova categoria (ex: Seguro, Academia...)" class="input-field flex-1" @keyup.enter="adicionarCategoria">
+                            <button type="button" @click="adicionarCategoria" class="btn-primary px-3 text-sm"><i class="fas fa-plus mr-1"></i>Adicionar</button>
+                        </div>
+                        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <li v-for="cat in categorias" :key="cat.id" class="expense-item flex items-center justify-between gap-2">
+                                <template v-if="editingCatId === cat.id">
+                                    <input type="text" v-model="editingCatNome" class="input-field py-1 text-xs flex-1" @keyup.enter="salvarEdicaoCategoria(cat)">
+                                    <div class="flex gap-1">
+                                        <button type="button" @click="salvarEdicaoCategoria(cat)" class="btn-primary text-xs px-2 py-1"><i class="fas fa-check"></i></button>
+                                        <button type="button" @click="cancelarEdicaoCategoria" class="btn-secondary text-xs px-2 py-1"><i class="fas fa-xmark"></i></button>
+                                    </div>
+                                </template>
+                                <template v-else>
+                                    <span class="text-slate-800 truncate">{{ cat.nome }}</span>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button type="button" @click="iniciarEdicaoCategoria(cat)" class="text-slate-400 hover:text-slate-700" title="Renomear"><i class="fas fa-pen text-xs"></i></button>
+                                        <button type="button" @click="removerCategoria(cat)" class="text-slate-400 hover:text-rose-600" title="Excluir"><i class="fas fa-trash text-xs"></i></button>
+                                    </div>
+                                </template>
+                            </li>
+                        </ul>
+                    </section>
+
+                    <!-- 4. Gastos Fixos Recorrentes -->
+                    <section class="space-y-3 pt-4 border-t border-slate-200">
+                        <div>
+                            <h3 class="text-sm font-bold uppercase tracking-wide text-slate-700">Gastos Fixos Padrão (novos meses)</h3>
+                            <p class="text-xs text-slate-500">Itens ativos aqui entram automaticamente ao iniciar um mês novo.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <input type="text" v-model="novoPadraoNome" list="lista-categorias-padrao" placeholder="Nome do gasto recorrente" class="input-field flex-1 min-w-[180px]" @keyup.enter="adicionarGastoPadrao">
+                            <datalist id="lista-categorias-padrao">
+                                <option v-for="cat in categorias" :key="cat.id" :value="cat.nome"></option>
+                            </datalist>
+                            <input type="number" step="0.01" v-model.number="novoPadraoValor" placeholder="R$" class="input-field w-24" @keyup.enter="adicionarGastoPadrao">
+                            <select v-model="novoPadraoStatus" class="input-field w-28">
+                                <option value="pendente">Futuro</option>
+                                <option value="pago">Já gasto</option>
+                            </select>
+                            <button type="button" @click="adicionarGastoPadrao" class="btn-primary px-3 text-sm"><i class="fas fa-plus"></i></button>
+                        </div>
+                        <ul class="space-y-2">
+                            <li v-if="gastosFixosPadrao.length === 0" class="text-xs text-slate-400 italic text-center py-2">Nenhum gasto fixo recorrente cadastrado.</li>
+                            <li v-for="item in gastosFixosPadrao" :key="item.id" class="expense-item flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <input type="checkbox" :checked="item.ativo" @change="alternarAtivoPadrao(item)" title="Ativar/desativar para novos meses" class="rounded border-slate-300">
+                                    <span :class="item.ativo ? 'text-slate-800 font-medium' : 'text-slate-400 line-through'">{{ item.nome }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <button type="button" @click="alternarStatusPadrao(item)"
+                                        :class="item.statusPadrao === 'pendente' ? 'status-pill status-pill-pending' : 'status-pill status-pill-paid'">
+                                        {{ item.statusPadrao === 'pendente' ? 'Futuro' : 'Já gasto' }}
+                                    </button>
+                                    <input type="number" step="0.01" v-model.number="item.valor" @change="atualizarValorPadrao(item)" class="input-field w-24 py-1 text-xs">
+                                    <button type="button" @click="removerGastoPadrao(item.id)" class="text-slate-400 hover:text-rose-600 px-1" title="Excluir"><i class="fas fa-trash text-xs"></i></button>
+                                </div>
+                            </li>
+                        </ul>
+                    </section>
+                </div>
+
+                <div class="px-6 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+                    <button type="button" @click="fecharConfiguracoes" class="btn-secondary text-sm px-4">Fechar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tela de login -->
         <div v-if="precisaLogin" class="fixed inset-0 !mt-0 bg-slate-100 z-50 flex items-center justify-center p-4">
-            <form @submit.prevent="entrar" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 w-full max-w-sm space-y-4">
+            <form @submit.prevent="entrar" class="card w-full max-w-sm space-y-4">
                 <h2 class="text-lg font-bold"><i class="fas fa-lock mr-2 text-emerald-600"></i>Entrar</h2>
                 <div>
                     <label class="block text-sm text-slate-600 mb-1">E-mail</label>
-                    <input type="email" v-model="loginEmail" required autocomplete="username"
-                        class="w-full p-2 border border-slate-200 rounded focus:ring-2 focus:ring-slate-400 outline-none">
+                    <input type="email" v-model="loginEmail" required autocomplete="username" class="input-field">
                 </div>
                 <div>
                     <label class="block text-sm text-slate-600 mb-1">Senha</label>
-                    <input type="password" v-model="loginSenha" required autocomplete="current-password"
-                        class="w-full p-2 border border-slate-200 rounded focus:ring-2 focus:ring-slate-400 outline-none">
+                    <input type="password" v-model="loginSenha" required autocomplete="current-password" class="input-field">
                 </div>
                 <p v-if="loginErro" class="text-sm text-rose-600">{{ loginErro }}</p>
-                <button type="submit" :disabled="carregandoLogin"
-                    class="w-full bg-slate-800 hover:bg-slate-700 text-white font-semibold py-2 rounded-lg transition-colors disabled:opacity-60">
+                <button type="submit" :disabled="carregandoLogin" class="btn-primary w-full py-2 rounded-lg">
                     {{ carregandoLogin ? 'Entrando...' : 'Entrar' }}
                 </button>
                 <button type="button" @click="modoLocal = true" class="w-full text-xs text-slate-400 hover:text-slate-600 underline">
@@ -465,784 +744,11 @@
         </div>
     </div>
 
-   <script>
-        // --- CONFIGURAÇÃO DO BANCO (Supabase) ---
-        // Cole aqui a URL e a chave pública (anon/publishable) do seu projeto.
-        // Se ficarem vazias, a página funciona só com o salvamento do navegador, como antes.
-        const SUPABASE_URL = 'https://njbwilosguhbhsfbctxy.supabase.co';
-        const SUPABASE_ANON_KEY = 'sb_publishable_oazbuSvY_OLLnFAKrQ1oqA_J1vyTa8P';
-
-        const { createApp, ref, computed, onMounted, watch } = Vue;
-
-        createApp({
-            setup() {
-                // --- CONSTANTES DE MESES ---
-                const STORAGE_KEY = 'controleGastosMeses';
-                const LEGACY_KEY = 'controleGastosData'; // formato antigo (um mês só)
-                const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-
-                const keyOf = (year, month) => `${year}-${String(month + 1).padStart(2, '0')}`;
-                const parseKey = (key) => {
-                    const [y, m] = key.split('-').map(Number);
-                    return { year: y, month: m - 1 };
-                };
-                const addMonths = (key, n) => {
-                    const { year, month } = parseKey(key);
-                    const d = new Date(year, month + n, 1);
-                    return keyOf(d.getFullYear(), d.getMonth());
-                };
-
-                const hoje = new Date();
-                const currentKey = keyOf(hoje.getFullYear(), hoje.getMonth());
-
-                // Todos os meses salvos: { '2026-10': { ...dados }, ... }
-                const store = ref({});
-                const selectedKey = ref(currentKey);
-
-                // --- BANCO DE DADOS: estado ---
-                const sbConfigurado = !!(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase);
-                const sb = sbConfigurado ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-                const usuario = ref(null);
-                const verificandoSessao = ref(sbConfigurado);
-                const modoLocal = ref(false);
-                const statusSync = ref('');
-                const ultimoErro = ref('');
-                const loginEmail = ref('');
-                const loginSenha = ref('');
-                const loginErro = ref('');
-                const carregandoLogin = ref(false);
-
-                const precisaLogin = computed(() =>
-                    sbConfigurado && !verificandoSessao.value && !usuario.value && !modoLocal.value
-                );
-                const syncInfo = computed(() => {
-                    const mapa = {
-                        pendente:      { texto: 'salvando…',                    cor: 'text-neutral-600', icone: 'fas fa-cloud-arrow-up' },
-                        sincronizando: { texto: 'sincronizando…',               cor: 'text-neutral-600', icone: 'fas fa-rotate fa-spin' },
-                        salvo:         { texto: 'sincronizado',                 cor: 'text-emerald-700', icone: 'fas fa-check' },
-                        erro:          { texto: 'não sincronizou, salvo só neste navegador', cor: 'text-rose-600', icone: 'fas fa-triangle-exclamation' }
-                    };
-                    return mapa[statusSync.value] || { texto: 'conectado', cor: 'text-neutral-500', icone: 'fas fa-cloud' };
-                });
-
-                // Aviso visível sempre que os dados NÃO estão indo para o banco
-                const avisoConfig = computed(() => {
-                    if (!SUPABASE_URL || !SUPABASE_ANON_KEY)
-                        return 'Banco desligado: SUPABASE_URL e SUPABASE_ANON_KEY estão vazios neste arquivo. Seus dados estão sendo salvos SÓ neste navegador.';
-                    if (!window.supabase)
-                        return 'Não consegui carregar a biblioteca do banco (sem internet ou bloqueio). Seus dados estão sendo salvos SÓ neste navegador.';
-                    if (modoLocal.value && !usuario.value)
-                        return 'Modo local: nada está sendo sincronizado com o banco. Seus dados estão sendo salvos SÓ neste navegador.';
-                    return '';
-                });
-                let baseline = null; // fotografia do mês logo após carregar; só grava se mudar depois disso
-
-                const selectedMonthName = computed(() => {
-                    const { year, month } = parseKey(selectedKey.value);
-                    return `${monthNames[month]} de ${year}`;
-                });
-
-                // Abas: meses anteriores já salvos + mês atual + 2 meses seguintes
-                const monthTabs = computed(() => {
-                    const keys = new Set([
-                        ...Object.keys(store.value).filter(k => k < currentKey),
-                        currentKey,
-                        addMonths(currentKey, 1),
-                        addMonths(currentKey, 2)
-                    ]);
-                    return [...keys].sort().map(k => {
-                        const { year, month } = parseKey(k);
-                        return {
-                            key: k,
-                            label: `${monthNames[month].slice(0, 3)}/${String(year).slice(2)}`,
-                            tag: k === currentKey ? 'atual' : (k > currentKey ? 'planejar' : 'fechado')
-                        };
-                    });
-                });
-
-                // Parâmetros Iniciais
-                const totalCaixinha = ref(800);
-                const totalGastosSemanal = ref(800);
-                const investimentoInicial = ref(1877);
-
-                // --- GASTOS FIXOS ---
-                const OPCOES_KEY = 'controleGastosOpcoes';
-                const opcoesPadrao = [
-                    'Combustível',
-                    'Corte de Cabelo',
-                    'Lavar Carro',
-                    'Whey',
-                    'Personal',
-                    'Assinaturas (Spotify/Netflix)'
-                ];
-
-                // a lista de opções é uma só para todos os meses
-                // vai para o banco numa linha especial da tabela meses (mes = 'config')
-                const CONFIG_KEY = 'config';
-
-                const carregarOpcoes = () => {
-                    try {
-                        const bruto = JSON.parse(localStorage.getItem(OPCOES_KEY));
-                        // formato antigo guardava só a lista
-                        if (Array.isArray(bruto)) {
-                            const igual = JSON.stringify(bruto) === JSON.stringify(opcoesPadrao);
-                            return { lista: bruto, em: igual ? null : new Date().toISOString() };
-                        }
-                        if (bruto && Array.isArray(bruto.lista)) return bruto;
-                    } catch (e) {}
-                    return { lista: [...opcoesPadrao], em: null };
-                };
-
-                const opcoesSalvas = carregarOpcoes();
-                const opcoesGastosFixos = ref(opcoesSalvas.lista);
-                let opcoesEm = opcoesSalvas.em; // quando a lista foi editada pela última vez (null = nunca)
-                const mostrarOpcoes = ref(false);
-                const novaOpcao = ref('');
-
-                const persistirOpcoes = () => {
-                    try {
-                        localStorage.setItem(OPCOES_KEY, JSON.stringify({ lista: opcoesGastosFixos.value, em: opcoesEm }));
-                    } catch (e) {}
-                };
-
-                const salvarOpcoes = () => {
-                    opcoesEm = new Date().toISOString();
-                    persistirOpcoes();
-                    agendarEnvio(CONFIG_KEY);
-                };
-
-                const addOpcao = () => {
-                    const nome = novaOpcao.value.trim();
-                    if (!nome) return;
-                    // evita duplicada ignorando maiúsculas
-                    const existe = opcoesGastosFixos.value.some(o => o.toLowerCase() === nome.toLowerCase());
-                    if (!existe) {
-                        opcoesGastosFixos.value.push(nome);
-                        salvarOpcoes();
-                    }
-                    novaOpcao.value = '';
-                };
-
-                const removeOpcao = (nome) => {
-                    opcoesGastosFixos.value = opcoesGastosFixos.value.filter(o => o !== nome);
-                    if (newFixedName.value === nome) newFixedName.value = '';
-                    salvarOpcoes();
-                };
-
-                const fixedExpenses = ref([
-                    { id: Date.now(), nome: 'Assinaturas (Spotify/Netflix)', valor: 67, status: 'pago' }
-                ]);
-
-                const newFixedName = ref('');
-                const newFixedValue = ref('');
-                const newFixedStatus = ref('pendente');
-
-                const addFixed = () => {
-                    if(newFixedName.value && newFixedValue.value !== '') {
-                        fixedExpenses.value.push({
-                            id: Date.now(),
-                            nome: newFixedName.value,
-                            valor: Number(newFixedValue.value),
-                            status: newFixedStatus.value
-                        });
-                        newFixedName.value = '';
-                        newFixedValue.value = '';
-                    }
-                };
-
-                const removeFixed = (id) => {
-                    fixedExpenses.value = fixedExpenses.value.filter(x => x.id !== id);
-                };
-
-                // O total de gastos fixos continua somando tudo (futuros + já gastos) no cálculo da caixinha
-                const totalFixed = computed(() => {
-                    return fixedExpenses.value.reduce((acc, curr) => acc + Number(curr.valor || 0), 0);
-                });
-
-                // --- CAIXINHAS (futuro x já gasto) ---
-                const somar = (lista) => lista.reduce((acc, curr) => acc + Number(curr.valor || 0), 0);
-                const alternarStatus = (item) => {
-                    item.status = item.status === 'pendente' ? 'pago' : 'pendente';
-                };
-
-                const fixedFuturos = computed(() => fixedExpenses.value.filter(x => x.status === 'pendente'));
-                const fixedPagos = computed(() => fixedExpenses.value.filter(x => x.status !== 'pendente'));
-                const totalFixedFuturos = computed(() => somar(fixedFuturos.value));
-                const totalFixedPagos = computed(() => somar(fixedPagos.value));
-
-                const expandedFixedGroups = ref({});
-                const toggleFixedGroup = (key) => {
-                    expandedFixedGroups.value[key] = !expandedFixedGroups.value[key];
-                };
-
-                const fixedPaidGrouped = computed(() => {
-                    const mapa = new Map();
-                    for (const item of fixedPagos.value) {
-                        const nome = (item.nome || '').trim();
-                        const key = nome.toLowerCase();
-                        if (!mapa.has(key)) {
-                            mapa.set(key, { key, nome, total: 0, itens: [] });
-                        }
-                        const grupo = mapa.get(key);
-                        grupo.itens.push(item);
-                        grupo.total += Number(item.valor || 0);
-                    }
-                    return [...mapa.values()];
-                });
-
-                // --- GASTOS PESSOAIS ---
-                const personalExpenses = ref([]);
-                const newPersonalName = ref('');
-                const newPersonalValue = ref('');
-                const newPersonalStatus = ref('pendente');
-
-                const addPersonal = () => {
-                    const nome = newPersonalName.value.trim();
-                    if (nome && newPersonalValue.value !== '') {
-                        personalExpenses.value.push({
-                            id: Date.now(),
-                            nome,
-                            valor: Number(newPersonalValue.value),
-                            status: newPersonalStatus.value
-                        });
-                        newPersonalName.value = '';
-                        newPersonalValue.value = '';
-                    }
-                };
-
-                const removePersonal = (id) => {
-                    personalExpenses.value = personalExpenses.value.filter(x => x.id !== id);
-                };
-
-                const totalPersonal = computed(() => somar(personalExpenses.value));
-
-                const personalGroups = computed(() => {
-                    const futuros = personalExpenses.value.filter(x => x.status === 'pendente');
-                    const gastos = personalExpenses.value.filter(x => x.status !== 'pendente');
-                    return [
-                        { key: 'pendente', nome: 'Futuros', icone: 'fas fa-hourglass-half', itens: futuros, total: somar(futuros) },
-                        { key: 'pago', nome: 'Já gastos', icone: 'fas fa-circle-check', itens: gastos, total: somar(gastos) }
-                    ];
-                });
-
-                // --- LÓGICA DE SEMANAS ---
-                const weeks = ref([]);
-                const weeklyExpenses = ref([]);
-
-                const generateWeeks = (year, month) => {
-                    let w = [];
-                    let currentStart = new Date(year, month, 1);
-                    const lastDay = new Date(year, month + 1, 0);
-
-                    while (currentStart <= lastDay) {
-                        let dayOfWeek = currentStart.getDay();
-                        let excelWeekday = dayOfWeek === 0 ? 7 : dayOfWeek;
-                        let daysToSunday = 7 - excelWeekday;
-
-                        let currentEnd = new Date(currentStart);
-                        currentEnd.setDate(currentStart.getDate() + daysToSunday);
-
-                        if (currentEnd > lastDay) {
-                            currentEnd = new Date(lastDay);
-                        }
-
-                        w.push({
-                            start: new Date(currentStart),
-                            end: new Date(currentEnd)
-                        });
-
-                        currentStart = new Date(currentEnd);
-                        currentStart.setDate(currentStart.getDate() + 1);
-                    }
-                    weeks.value = w;
-                };
-
-                const saldoPorSemana = computed(() => {
-                    let totalSemanas = weeks.value.length;
-
-                    if (totalSemanas > 0) {
-                        const primeiraSemana = weeks.value[0];
-                        const ultimaSemana = weeks.value[totalSemanas - 1];
-
-                        const primeiraIgual = primeiraSemana.start.getTime() === primeiraSemana.end.getTime();
-                        const ultimaIgual = ultimaSemana.start.getTime() === ultimaSemana.end.getTime();
-
-                        // Cada ponta de 1 dia só é descontada; se as duas forem, desconta as duas
-                        if (primeiraIgual) totalSemanas -= 1;
-                        if (ultimaIgual && weeks.value.length > 1) totalSemanas -= 1;
-                    }
-
-                    if (totalSemanas <= 0) totalSemanas = 1;
-
-                    return totalGastosSemanal.value / totalSemanas;
-                });
-
-                // Semanas Futuras: soma do "Saldo Por Semana" das semanas que começam depois de hoje.
-                // Não conta a semana atual, nem semanas em que início = fim (um dia só).
-                const qtdSemanasFuturas = computed(() => {
-                    const d = new Date();
-                    const hojeMeia = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-                    return weeks.value.filter(w =>
-                        w.start.getTime() > hojeMeia && w.start.getTime() !== w.end.getTime()
-                    ).length;
-                });
-                const totalSemanasFuturas = computed(() => qtdSemanasFuturas.value * saldoPorSemana.value);
-
-                const weekCalculations = computed(() => {
-                    let results = [];
-                    let saldoAtual = Math.max(0, Number(totalCaixinha.value || 0) - totalFixed.value - totalPersonal.value);
-
-                    for (let i = 0; i < weeks.value.length; i++) {
-                        let semanasRestantes = weeks.value.length - i;
-                        let rateioSemana = saldoAtual / semanasRestantes;
-                        let gasto = Number(weeklyExpenses.value[i] || 0);
-                        let restante = rateioSemana - gasto;
-
-                        results.push({
-                            ...weeks.value[i],
-                            saldoCaixinhaAtual: saldoAtual,
-                            saldoExtraSemana: rateioSemana,
-                            saldoExtraRestante: restante
-                        });
-
-                        saldoAtual = saldoAtual - gasto;
-                    }
-                    return results;
-                });
-
-                // --- INVESTIMENTOS & EXCEDENTE DA CAIXINHA ---
-                const investimentosGastos = ref([]);
-                const novoInvNome = ref('');
-                const novoInvValor = ref('');
-                const novoInvStatus = ref('pendente');
-
-                const addInv = () => {
-                    if(novoInvNome.value && novoInvValor.value !== '') {
-                        investimentosGastos.value.push({
-                            id: Date.now(),
-                            nome: novoInvNome.value,
-                            valor: Number(novoInvValor.value),
-                            status: novoInvStatus.value
-                        });
-                        novoInvNome.value = '';
-                        novoInvValor.value = '';
-                    }
-                };
-                const removeInv = (id) => {
-                    investimentosGastos.value = investimentosGastos.value.filter(x => x.id !== id);
-                };
-                const invGroups = computed(() => {
-                    const pendentes = investimentosGastos.value.filter(x => x.status === 'pendente');
-                    const saidas = investimentosGastos.value.filter(x => x.status !== 'pendente');
-                    return [
-                        { key: 'pendente', nome: 'Pendentes', icone: 'fas fa-hourglass-half', itens: pendentes, total: somar(pendentes) },
-                        { key: 'pago', nome: 'Já saiu', icone: 'fas fa-circle-check', itens: saidas, total: somar(saidas) }
-                    ];
-                });
-
-                // Tudo que ultrapassar a caixinha (fixos + pessoais + extras semanais) sai automaticamente dos investimentos
-                const weeklyExtrasList = computed(() => {
-                    return weeklyExpenses.value
-                        .map((valor, index) => ({
-                            key: `sem-${index}`,
-                            nome: `Extra — Semana ${index + 1}`,
-                            valor: Number(valor || 0)
-                        }))
-                        .filter(item => item.valor > 0);
-                });
-                const totalWeeklyExtra = computed(() => {
-                    return weeklyExpenses.value.reduce((acc, v) => acc + Number(v || 0), 0);
-                });
-                const totalPersonalComExtras = computed(() => totalPersonal.value + totalWeeklyExtra.value);
-
-                const arredondar2 = (v) => Math.round(v * 100) / 100;
-                const excedenteFixos = computed(() => arredondar2(Math.max(0, totalFixed.value - Number(totalCaixinha.value || 0))));
-                const caixinhaAposFixos = computed(() => Math.max(0, Number(totalCaixinha.value || 0) - totalFixed.value));
-                const excedentePessoais = computed(() => arredondar2(Math.max(0, totalPersonalComExtras.value - caixinhaAposFixos.value)));
-                const excedenteCaixinha = computed(() => arredondar2(excedenteFixos.value + excedentePessoais.value));
-
-                const saidasExcedente = computed(() => {
-                    const lista = [];
-                    if (excedenteFixos.value > 0) {
-                        lista.push({ key: 'fixos', nome: 'Excedente — Gastos Fixos', valor: excedenteFixos.value });
-                    }
-                    if (excedentePessoais.value > 0) {
-                        lista.push({ key: 'pessoais', nome: 'Excedente — Gastos Pessoais', valor: excedentePessoais.value });
-                    }
-                    return lista;
-                });
-
-                const totalInvManual = computed(() => somar(investimentosGastos.value));
-                const totalSaidasInvestimento = computed(() => excedenteCaixinha.value + totalInvManual.value);
-
-                // Desconta saídas manuais + excedente da caixinha
-                const saldoInvestimento = computed(() => {
-                    return Number(investimentoInicial.value || 0) - totalSaidasInvestimento.value;
-                });
-
-                // --- TOTAL DO MÊS & META 30 / 40 / 30 ---
-                const totalDisponivelMes = computed(() => {
-                    return Number(totalGastosSemanal.value || 0) + Number(totalCaixinha.value || 0) + Number(investimentoInicial.value || 0);
-                });
-
-                const regra304030 = computed(() => {
-                    const total = totalDisponivelMes.value;
-                    const pessoalTotal = totalPersonalComExtras.value + Number(totalGastosSemanal.value || 0);
-                    const itens = [
-                        {
-                            key: 'fixo',
-                            nome: 'Fixo',
-                            metaPct: 30,
-                            meta: total * 0.30,
-                            atual: totalFixed.value,
-                            estourado: totalFixed.value > total * 0.30,
-                            statusTexto: totalFixed.value > total * 0.30 ? 'acima da meta' : 'dentro da meta',
-                            corBarra: 'bg-amber-500',
-                            detalhe: 'Gastos fixos'
-                        },
-                        {
-                            key: 'pessoal',
-                            nome: 'Pessoal',
-                            metaPct: 40,
-                            meta: total * 0.40,
-                            atual: pessoalTotal,
-                            estourado: pessoalTotal > total * 0.40,
-                            statusTexto: pessoalTotal > total * 0.40 ? 'acima da meta' : 'dentro da meta',
-                            corBarra: 'bg-indigo-500',
-                            detalhe: 'Pessoais + semanal'
-                        },
-                        {
-                            key: 'investimentos',
-                            nome: 'Investimentos',
-                            metaPct: 30,
-                            meta: total * 0.30,
-                            atual: saldoInvestimento.value,
-                            estourado: saldoInvestimento.value < total * 0.30,
-                            statusTexto: saldoInvestimento.value < total * 0.30 ? 'abaixo da meta' : 'dentro da meta',
-                            corBarra: 'bg-emerald-600',
-                            detalhe: 'Saldo em investimentos'
-                        }
-                    ];
-
-                    const positivos = itens.map(i => (total > 0 ? Math.max(0, (i.atual / total) * 100) : 0));
-                    const somaPositivos = positivos.reduce((acc, v) => acc + v, 0);
-                    const fator = somaPositivos > 100 ? 100 / somaPositivos : 1;
-
-                    return itens.map((item, idx) => ({
-                        ...item,
-                        pctAtual: total > 0 ? (item.atual / total) * 100 : 0,
-                        larguraBarra: positivos[idx] * fator
-                    }));
-                });
-
-                // --- MESES: SALVAR / CARREGAR (localStorage) ---
-                const dadosAtuais = () => ({
-                    totalGastosSemanal: totalGastosSemanal.value,
-                    totalCaixinha: totalCaixinha.value,
-                    investimentoInicial: investimentoInicial.value,
-                    fixedExpenses: fixedExpenses.value,
-                    personalExpenses: personalExpenses.value,
-                    investimentosGastos: investimentosGastos.value,
-                    weeklyExpenses: weeklyExpenses.value
-                });
-
-                const persistir = () => {
-                    try {
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(store.value));
-                    } catch (e) {
-                        console.warn('Não foi possível salvar no navegador', e);
-                    }
-                };
-
-                // Mês novo: sempre começa com os valores padrão (não herda nada do mês anterior)
-                const criarPadrao = () => ({
-                    totalGastosSemanal: 800,
-                    totalCaixinha: 800,
-                    investimentoInicial: 1877,
-                    fixedExpenses: [{ id: Date.now(), nome: 'Assinaturas (Spotify/Netflix)', valor: 67, status: 'pendente' }],
-                    personalExpenses: [],
-                    investimentosGastos: [],
-                    weeklyExpenses: []
-                });
-
-                const carregarMes = (key) => {
-                    const { year, month } = parseKey(key);
-                    generateWeeks(year, month);
-
-                    const salvo = store.value[key];
-                    const d = salvo || criarPadrao();
-
-                    totalGastosSemanal.value = d.totalGastosSemanal ?? 800;
-                    totalCaixinha.value = d.totalCaixinha ?? 800;
-                    investimentoInicial.value = d.investimentoInicial ?? 1877;
-                    // Itens salvos antes das caixinhas não têm status: contam como já gastos
-                    fixedExpenses.value = (d.fixedExpenses || []).map(f => ({ ...f, status: f.status || 'pago' }));
-                    personalExpenses.value = (d.personalExpenses || []).map(p => ({ ...p, status: p.status || 'pago' }));
-                    investimentosGastos.value = (d.investimentosGastos || []).map(i => ({ ...i, status: i.status || 'pago' }));
-                    weeklyExpenses.value = weeks.value.map((_, i) => Number(d.weeklyExpenses?.[i] || 0));
-                    expandedFixedGroups.value = {};
-
-                    // Fotografia logo após carregar: só grava se você realmente mudar algo depois disso.
-                    // Assim, apenas abrir o app ou trocar de mês nunca altera nem reenvia nada ao banco.
-                    baseline = JSON.stringify(dadosAtuais());
-                };
-
-                const ts = (x) => (x ? new Date(x).getTime() : 0);
-
-                const salvarDados = () => {
-                    const key = selectedKey.value;
-                    const snap = JSON.stringify(dadosAtuais());
-                    if (snap === baseline) return; // nada mudou desde que o mês foi carregado/salvo
-                    baseline = snap;
-                    store.value[key] = { ...JSON.parse(snap), _atualizadoEm: new Date().toISOString() };
-                    persistir();
-                    agendarEnvio(key);
-                };
-
-                // --- BANCO DE DADOS: sincronização ---
-                // O navegador continua guardando tudo localmente; o banco é a cópia na nuvem.
-                const filaEnvio = new Set();
-                let timerEnvio = null;
-                let sincInicialOk = false;
-                let emSync = false;
-
-                const msgErro = (e) => (e && (e.message || e.error_description)) || String(e);
-
-                const enviarMes = async (key) => {
-                    const ehConfig = key === CONFIG_KEY;
-                    const d = ehConfig
-                        ? { opcoes: opcoesGastosFixos.value, _atualizadoEm: opcoesEm }
-                        : store.value[key];
-                    if (!d) return true;
-                    if (!d._atualizadoEm) { d._atualizadoEm = new Date().toISOString(); persistir(); }
-                    const { error } = await sb.from('meses').upsert(
-                        { user_id: usuario.value.id, mes: key, dados: JSON.parse(JSON.stringify(d)), updated_at: d._atualizadoEm },
-                        { onConflict: 'user_id,mes' }
-                    );
-                    if (error) { ultimoErro.value = msgErro(error); return false; }
-                    return true;
-                };
-
-                const descarregarFila = async () => {
-                    if (!sb || !usuario.value || filaEnvio.size === 0) return;
-                    // Nunca envia nada antes de ter conferido o que já existe no banco
-                    if (!sincInicialOk) { await sincronizarInicial(); return; }
-                    statusSync.value = 'sincronizando';
-                    const keys = [...filaEnvio];
-                    filaEnvio.clear();
-                    let tudoCerto = true;
-                    for (const k of keys) {
-                        let ok = false;
-                        try { ok = await enviarMes(k); } catch (e) { ultimoErro.value = msgErro(e); ok = false; }
-                        if (!ok) { filaEnvio.add(k); tudoCerto = false; }
-                    }
-                    if (tudoCerto) ultimoErro.value = '';
-                    statusSync.value = tudoCerto ? 'salvo' : 'erro';
-                };
-
-                const agendarEnvio = (key) => {
-                    if (!sb || !usuario.value) return;
-                    filaEnvio.add(key);
-                    statusSync.value = 'pendente';
-                    clearTimeout(timerEnvio);
-                    timerEnvio = setTimeout(descarregarFila, 700);
-                };
-
-                // Ao entrar: traz do banco o que for mais novo e envia o que só existe (ou é mais novo) aqui
-                const sincronizarInicial = async () => {
-                    if (!sb || !usuario.value || emSync) return;
-                    emSync = true;
-                    statusSync.value = 'sincronizando';
-                    try {
-                        const { data, error } = await sb.from('meses').select('mes, dados, updated_at');
-                        if (error) throw error;
-
-                        const remotos = {};
-                        let mudouLocal = false;
-                        let configRemota = null;
-                        for (const r of data) {
-                            if (r.mes === CONFIG_KEY) { configRemota = r; continue; }
-                            remotos[r.mes] = r;
-                            const local = store.value[r.mes];
-                            const tRemoto = ts(r.dados?._atualizadoEm || r.updated_at);
-                            if (!local || ts(local._atualizadoEm) < tRemoto) {
-                                store.value[r.mes] = r.dados;
-                                mudouLocal = true;
-                            }
-                        }
-                        for (const k of Object.keys(store.value)) {
-                            const r = remotos[k];
-                            if (!r || ts(store.value[k]._atualizadoEm) > ts(r.dados?._atualizadoEm || r.updated_at)) {
-                                filaEnvio.add(k);
-                            }
-                        }
-                        if (mudouLocal) { persistir(); carregarMes(selectedKey.value); }
-
-                        // lista de opções: vale a versão mais nova
-                        const tCfgRemoto = configRemota ? ts(configRemota.dados?._atualizadoEm || configRemota.updated_at) : 0;
-                        if (configRemota && tCfgRemoto > ts(opcoesEm) && Array.isArray(configRemota.dados?.opcoes)) {
-                            opcoesGastosFixos.value = configRemota.dados.opcoes;
-                            opcoesEm = configRemota.dados._atualizadoEm || configRemota.updated_at;
-                            persistirOpcoes();
-                        } else if (opcoesEm && ts(opcoesEm) > tCfgRemoto) {
-                            filaEnvio.add(CONFIG_KEY);
-                        }
-
-                        sincInicialOk = true;
-                        ultimoErro.value = '';
-                        statusSync.value = 'salvo';
-                        await descarregarFila();
-                    } catch (e) {
-                        console.warn('Falha ao sincronizar', e);
-                        ultimoErro.value = msgErro(e);
-                        statusSync.value = 'erro';
-                    } finally {
-                        emSync = false;
-                    }
-                };
-
-                const entrar = async () => {
-                    if (!sb) return;
-                    loginErro.value = '';
-                    carregandoLogin.value = true;
-                    try {
-                        const { data, error } = await sb.auth.signInWithPassword({
-                            email: loginEmail.value.trim(),
-                            password: loginSenha.value
-                        });
-                        if (error) { loginErro.value = 'E-mail ou senha incorretos.'; return; }
-                        usuario.value = data.user;
-                        loginSenha.value = '';
-                    } catch (e) {
-                        loginErro.value = 'Não foi possível conectar. Verifique a internet.';
-                        return;
-                    } finally {
-                        carregandoLogin.value = false;
-                    }
-                    await sincronizarInicial();
-                };
-
-                // Confere no banco se tudo o que está neste navegador já foi salvo lá
-                const confirmarNoBanco = async () => {
-                    try {
-                        const { data, error } = await sb.from('meses').select('mes, dados, updated_at');
-                        if (error) throw error;
-                        const remotos = {};
-                        data.forEach(r => { remotos[r.mes] = ts(r.dados?._atualizadoEm || r.updated_at); });
-                        const mesesOk = Object.keys(store.value).every(k => (k in remotos) && remotos[k] >= ts(store.value[k]._atualizadoEm));
-                        const opcoesOk = !opcoesEm || ((CONFIG_KEY in remotos) && remotos[CONFIG_KEY] >= ts(opcoesEm));
-                        return mesesOk && opcoesOk;
-                    } catch (e) {
-                        return false;
-                    }
-                };
-
-                const sair = async () => {
-                    await descarregarFila();
-                    const tudoSalvo = filaEnvio.size === 0 && await confirmarNoBanco();
-                    if (!tudoSalvo && !confirm('Não consegui confirmar que tudo já está salvo no banco. Se sair, a cópia deste navegador é apagada e você pode perder dados. Sair mesmo assim?')) return;
-                    try { await sb.auth.signOut(); } catch (e) {}
-                    // limpa a cópia local para não deixar seus dados no navegador depois de sair
-                    try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(LEGACY_KEY); localStorage.removeItem(OPCOES_KEY); } catch (e) {}
-                    location.reload();
-                };
-
-                const selecionarMes = (key) => {
-                    if (key === selectedKey.value) return;
-                    salvarDados();
-                    selectedKey.value = key;
-                    carregarMes(key);
-                };
-
-                const carregarStore = () => {
-                    try {
-                        const bruto = localStorage.getItem(STORAGE_KEY);
-                        if (bruto) {
-                            store.value = JSON.parse(bruto);
-                            return;
-                        }
-
-                        // Migração: dados do formato antigo viram o mês atual
-                        const legado = localStorage.getItem(LEGACY_KEY);
-                        if (legado) {
-                            const dados = JSON.parse(legado);
-                            store.value[currentKey] = {
-                                totalGastosSemanal: dados.totalGastosSemanal ?? 800,
-                                totalCaixinha: dados.totalCaixinha ?? 800,
-                                investimentoInicial: dados.investimentoInicial ?? 1877,
-                                fixedExpenses: (dados.fixedExpenses && dados.fixedExpenses.length > 0)
-                                    ? dados.fixedExpenses
-                                    : [{ id: Date.now(), nome: 'Assinaturas (Spotify/Netflix)', valor: 67 }],
-                                investimentosGastos: dados.investimentosGastos ?? [],
-                                weeklyExpenses: dados.weeklyExpenses ?? []
-                            };
-                            persistir();
-                        }
-                    } catch (e) {
-                        console.warn('Erro ao ler dados salvos', e);
-                    }
-                };
-
-                // Qualquer alteração no mês aberto é salva automaticamente
-                watch(
-                    [totalGastosSemanal, totalCaixinha, investimentoInicial, fixedExpenses, personalExpenses, investimentosGastos, weeklyExpenses],
-                    () => { salvarDados(); },
-                    { deep: true }
-                );
-
-                // --- FORMATADORES ---
-                const formatCurrency = (val) => {
-                    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
-                };
-                const formatPercent = (val) => {
-                    return `${Number(val || 0).toFixed(1).replace('.', ',')}%`;
-                };
-                const formatDate = (date) => {
-                    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-                };
-
-                onMounted(async () => {
-                    carregarStore();
-                    carregarMes(currentKey);
-
-                    if (!sbConfigurado) return;
-
-                    try {
-                        const { data } = await sb.auth.getSession();
-                        if (data.session) usuario.value = data.session.user;
-                    } catch (e) {
-                        console.warn('Falha ao verificar sessão', e);
-                    }
-                    verificandoSessao.value = false;
-
-                    if (usuario.value) await sincronizarInicial();
-
-                    // Voltou a internet: tenta de novo o que ficou pendente
-                    window.addEventListener('online', () => {
-                        if (!usuario.value) return;
-                        if (sincInicialOk) descarregarFila(); else sincronizarInicial();
-                    });
-                });
-
-                return {
-                    totalGastosSemanal, totalCaixinha, investimentoInicial,
-                    totalDisponivelMes, regra304030,
-                    selectedKey, selectedMonthName, monthTabs, selecionarMes,
-                    sbConfigurado, usuario, precisaLogin, modoLocal, syncInfo, statusSync, ultimoErro, avisoConfig,
-                    loginEmail, loginSenha, loginErro, carregandoLogin, entrar, sair,
-                    fixedExpenses, newFixedName, newFixedValue, newFixedStatus, addFixed, removeFixed, totalFixed, opcoesGastosFixos,
-                    fixedFuturos, totalFixedFuturos, totalFixedPagos, fixedPaidGrouped, expandedFixedGroups, toggleFixedGroup,
-                    personalExpenses, newPersonalName, newPersonalValue, newPersonalStatus, addPersonal, removePersonal, totalPersonal, personalGroups,
-                    weeklyExtrasList, totalWeeklyExtra, totalPersonalComExtras,
-                    mostrarOpcoes, novaOpcao, addOpcao, removeOpcao,
-                    invGroups, alternarStatus, novoInvStatus,
-                    excedenteCaixinha, saidasExcedente, totalSaidasInvestimento,
-                    weekCalculations, weeklyExpenses, saldoPorSemana, qtdSemanasFuturas, totalSemanasFuturas,
-                    investimentosGastos, novoInvNome, novoInvValor, addInv, removeInv, saldoInvestimento,
-                    formatCurrency, formatPercent, formatDate
-                };
-            }
-        }).mount('#app');
-    </script>
+    <!-- Scripts da aplicacao -->
+    <script src="js/config.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/storage.js"></script>
+    <script src="js/supabase-service.js"></script>
+    <script src="js/app.js"></script>
 </body>
 </html>
